@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SnapLink — AWS Serverless URL Shortener</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Navbar -->
+  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 font-extrabold text-sm">
+          SL
+        </div>
+        <span class="font-bold text-lg tracking-tight">SnapLink</span>
+      </div>
+      <span class="text-xs font-medium px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+        AWS Winter League 2026
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-12">
+    <!-- Hero -->
+    <div class="text-center max-w-2xl mx-auto mb-10">
+      <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-amber-300 bg-clip-text text-transparent">
+        Shorten Links. Track Clicks. Zero Servers.
+      </h1>
+      <p class="text-slate-400 mt-3 text-sm sm:text-base">
+        A high-speed serverless URL shortener built with <strong class="text-slate-200">AWS Amplify</strong>, <strong class="text-slate-200">AWS Lambda</strong>, and <strong class="text-slate-200">Amazon DynamoDB</strong>.
+      </p>
+    </div>
+
+    <!-- Shortener Card -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl">
+      <form id="shortenForm" class="space-y-4">
+        <div>
+          <label for="longUrl" class="block text-xs font-medium text-slate-400 mb-1.5">Destination URL</label>
+          <input
+            id="longUrl"
+            type="url"
+            required
+            placeholder="https://builder.aws.com/your-long-article-link"
+            class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:outline-none focus:border-amber-400 text-sm transition"
+          />
+        </div>
+
+        <div class="grid sm:grid-cols-3 gap-4 items-end">
+          <div class="sm:col-span-2">
+            <label for="customAlias" class="block text-xs font-medium text-slate-400 mb-1.5">
+              Custom Alias <span class="text-slate-500">(optional, letters/numbers/hyphens)</span>
+            </label>
+            <input
+              id="customAlias"
+              type="text"
+              maxlength="24"
+              pattern="[A-Za-z0-9\-]*"
+              placeholder="e.g. winter-league-demo"
+              class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:outline-none focus:border-amber-400 text-sm transition"
+            />
+          </div>
+
+          <button
+            id="submitBtn"
+            type="submit"
+            class="w-full py-3 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition cursor-pointer disabled:opacity-50"
+          >
+            Shorten URL
+          </button>
+        </div>
+      </form>
+
+      <!-- Error Banner -->
+      <div id="errorBox" class="hidden mt-4 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-sm"></div>
+
+      <!-- Result Panel -->
+      <div id="resultBox" class="hidden mt-6 p-5 rounded-xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-5">
+        <div class="flex-1 min-w-0 w-full">
+          <span class="text-xs uppercase tracking-wider text-emerald-400 font-semibold">Link Ready</span>
+          <a id="shortLink" href="#" target="_blank" rel="noopener" class="block text-amber-400 font-mono text-sm sm:text-base truncate hover:underline mt-1"></a>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <button id="copyBtn" class="px-3.5 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-slate-700 rounded-lg transition">
+              Copy Link
+            </button>
+            <a id="openBtn" href="#" target="_blank" rel="noopener" class="px-3.5 py-1.5 text-xs font-semibold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 rounded-lg transition">
+              Test Redirect ↗
+            </a>
+          </div>
+        </div>
+        <div class="flex flex-col items-center shrink-0">
+          <img id="qrImg" alt="QR Code" class="w-24 h-24 rounded-lg bg-white p-1.5" />
+          <span class="text-[11px] text-slate-500 mt-1">Scan QR</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Recent Links & Live Click Analytics -->
+    <section id="historySection" class="hidden mt-10">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold text-slate-300 uppercase tracking-wider">Your Recent Links</h2>
+        <button id="refreshStatsBtn" class="text-xs text-amber-400 hover:text-amber-300 font-medium">
+          ↻ Refresh Live Clicks
+        </button>
+      </div>
+      <div id="historyList" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 py-6 text-center text-xs text-slate-500">
+    Architecture: AWS Amplify Hosting &rarr; AWS Lambda (Function URL) &rarr; Amazon DynamoDB
+  </footer>
+
+  <script>
+    // REPLACE THIS WITH YOUR AWS LAMBDA FUNCTION URL (keep the trailing slash)
+    const API_URL = "YOUR_LAMBDA_FUNCTION_URL";
+
+    const form = document.getElementById("shortenForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const errorBox = document.getElementById("errorBox");
+    const resultBox = document.getElementById("resultBox");
+    const shortLinkEl = document.getElementById("shortLink");
+    const openBtn = document.getElementById("openBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const qrImg = document.getElementById("qrImg");
+    const historySection = document.getElementById("historySection");
+    const historyList = document.getElementById("historyList");
+    const refreshStatsBtn = document.getElementById("refreshStatsBtn");
+
+    const baseUrl = () => API_URL.replace(/\/$/, "");
+    const getHistory = () => JSON.parse(localStorage.getItem("snaplink_history") || "[]");
+    const saveHistory = (items) => localStorage.setItem("snaplink_history", JSON.stringify(items.slice(0, 8)));
+
+    function showError(msg) {
+      errorBox.textContent = msg;
+      errorBox.classList.remove("hidden");
+    }
+
+    function renderHistory() {
+      const items = getHistory();
+      if (!items.length) {
+        historySection.classList.add("hidden");
+        return;
+      }
+      historySection.classList.remove("hidden");
+      historyList.innerHTML = items.map(item => `
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="min-w-0">
+            <a href="${item.shortUrl}" target="_blank" rel="noopener" class="text-amber-400 font-mono text-sm hover:underline block truncate">
+              ${item.shortUrl}
+            </a>
+            <p class="text-xs text-slate-500 truncate mt-0.5">${item.longUrl}</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="px-2.5 py-1 rounded-md bg-slate-800 text-xs font-semibold text-slate-300">
+              ${item.clicks ?? 0} clicks
+            </span>
+            <button onclick="navigator.clipboard.writeText('${item.shortUrl}')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">
+              Copy
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function refreshAllStats() {
+      const items = getHistory();
+      if (!items.length || API_URL === "YOUR_LAMBDA_FUNCTION_URL") return;
+      refreshStatsBtn.textContent = "Refreshing...";
+      const updated = await Promise.all(items.map(async (item) => {
+        try {
+          const res = await fetch(`${baseUrl()}/?stats=${encodeURIComponent(item.code)}`);
+          if (res.ok) {
+            const data = await res.json();
+            return { ...item, clicks: data.clicks };
+          }
+        } catch (_) {}
+        return item;
+      }));
+      saveHistory(updated);
+      renderHistory();
+      refreshStatsBtn.textContent = "↻ Refresh Live Clicks";
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      errorBox.classList.add("hidden");
+      resultBox.classList.add("hidden");
+
+      if (API_URL === "YOUR_LAMBDA_FUNCTION_URL") {
+        return showError("Configure API_URL in index.html with your AWS Lambda Function URL first.");
+      }
+
+      const longUrl = document.getElementById("longUrl").value.trim();
+      const customAlias = document.getElementById("customAlias").value.trim();
+
+      submitBtn.textContent = "Shortening...";
+      submitBtn.disabled = true;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: longUrl, alias: customAlias || undefined })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Failed to shorten URL");
+
+        const shortUrl = `${baseUrl()}/?code=${encodeURIComponent(data.code)}`;
+        shortLinkEl.href = shortUrl;
+        shortLinkEl.textContent = shortUrl;
+        openBtn.href = shortUrl;
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(shortUrl)}`;
+        resultBox.classList.remove("hidden");
+
+        const history = getHistory().filter(i => i.code !== data.code);
+        history.unshift({ code: data.code, shortUrl, longUrl, clicks: 0 });
+        saveHistory(history);
+        renderHistory();
+        form.reset();
+      } catch (err) {
+        showError(err.message);
+      } finally {
+        submitBtn.textContent = "Shorten URL";
+        submitBtn.disabled = false;
+      }
+    });
+
+    copyBtn.addEventListener("click", () => {
+      navigator.clipboard.writeText(shortLinkEl.textContent);
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => (copyBtn.textContent = "Copy Link"), 1500);
+    });
+
+    refreshStatsBtn.addEventListener("click", refreshAllStats);
+    renderHistory();
+  </script>
+</body>
+</html>
